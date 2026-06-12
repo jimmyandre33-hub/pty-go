@@ -1,0 +1,49 @@
+PTY GO — Cómo instalarla como app en tu teléfono (funciona sin internet)
+=========================================================================
+
+La carpeta trae 5 archivos: index.html, sw.js, manifest.webmanifest,
+icon-192.png e icon-512.png. Juntos forman una PWA (Progressive Web App):
+se instala con ícono propio, abre a pantalla completa y, después de la
+primera vez, funciona 100% sin conexión (modo avión incluido).
+
+PASO 1 — Publicarla gratis con GitHub Pages (una sola vez)
+----------------------------------------------------------
+1. Entra a github.com e inicia sesión (o crea cuenta gratis).
+2. New repository → nombre: pty-go → Public → Create repository.
+3. En el repo: "uploading an existing file" → sube LOS 5 ARCHIVOS
+   (sin carpeta, sueltos) → Commit changes.
+4. Settings → Pages → en "Branch" elige main y carpeta /(root) → Save.
+5. Espera 1-2 minutos. Tu app queda en:
+   https://TU-USUARIO.github.io/pty-go/
+
+PASO 2 — Instalarla en el teléfono
+----------------------------------
+ANDROID (Chrome):
+  Abre la URL → menú ⋮ → "Instalar app" (o "Agregar a pantalla principal")
+  → Instalar. Aparece el ícono PTY GO como cualquier app.
+
+iPHONE (Safari):
+  Abre la URL → botón Compartir → "Agregar a inicio" → Agregar.
+
+PASO 3 — Modo sin internet
+--------------------------
+Abre la app UNA VEZ con internet (eso descarga y guarda todo, incluidas
+las fuentes). A partir de ahí funciona siempre sin conexión: el service
+worker (sw.js) sirve todo desde la memoria del teléfono.
+
+PLAN B — Sin publicar nada
+--------------------------
+El index.html solito también funciona offline: pásalo al teléfono
+(WhatsApp/correo/cable), guárdalo y ábrelo con Chrome o Safari desde
+Archivos. Sirve igual para navegar, solo que sin ícono propio ni
+pantalla completa. La instalación "de verdad" requiere el Paso 1
+porque los navegadores solo instalan PWA desde una URL https.
+
+NOTAS
+-----
+- Si después cambias algo en index.html, sube el archivo de nuevo al
+  repo y en sw.js cámbiale el nombre a la caché (ptygo-v2 → ptygo-v3)
+  para que los teléfonos descarguen la versión nueva.
+- ¿La quieres como APK para Play Store algún día? Se envuelve esta misma
+  carpeta con Capacitor (npx cap add android). Para uso personal, la PWA
+  sobra.

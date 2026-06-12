@@ -1,0 +1,1050 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0A1124">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PTY GO">
+<title>PTY GO · Navegador del Aeropuerto de Tocumen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0A1124;          /* tarmac de noche */
+    --panel:rgba(14,23,46,.94);
+    --panel-solid:#0E172E;
+    --line:#22355C;
+    --corridor:#15223F;
+    --centerline:#33508A;
+    --zone:#0E1A35;
+    --text:#EAF1FF;
+    --muted:#8CA2CC;
+    --amber:#FFB547;       /* luces de pista — ruta */
+    --amber-deep:#D98E1F;
+    --sky:#5BC5FF;         /* vos / origen */
+    --rose:#FF6B8A;        /* destino */
+    --violet:#B9A7FF;
+    --ok:#3FE0A8;
+    --busT1:#FF4FA0;       /* parada bus T1 (104-105) */
+    --busT2:#D9E021;       /* parada bus T2 (209) */
+    --disp:'Space Grotesk',system-ui,sans-serif;
+    --body:'Hanken Grotesk',system-ui,-apple-system,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--body)}
+  button{font-family:var(--body);border:0;cursor:pointer}
+  #map{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+  .zone-shape{fill:var(--zone);stroke:#1B2C50;stroke-width:1.5}
+  .zone-label{font-family:var(--disp);font-weight:700;font-size:15px;letter-spacing:.32em;fill:#3D5587;text-anchor:middle}
+  .corridor{stroke:var(--corridor);stroke-linecap:round;fill:none}
+  .centerline{stroke:var(--centerline);stroke-width:1.6;stroke-dasharray:3 10;stroke-linecap:round;fill:none;opacity:.8}
+  .attach{stroke:#28406E;stroke-width:1.6;stroke-dasharray:2 6;fill:none;opacity:.85}
+  .busline{stroke:#3D9BD6;stroke-width:5;stroke-dasharray:7 11;stroke-linecap:round;fill:none;opacity:.5}
+  .poi-label{font-size:10.5px;font-weight:600;fill:#A9BCE2;text-anchor:middle;paint-order:stroke;stroke:#0A1124;stroke-width:3px;stroke-linejoin:round}
+  .gate-num{font-family:var(--disp);font-weight:700;font-size:12.5px;fill:#FFD894;text-anchor:middle}
+  .route-glow{stroke:var(--amber);stroke-opacity:.25;fill:none;stroke-linecap:round;stroke-linejoin:round}
+  .route-main{stroke:var(--amber);fill:none;stroke-linecap:round;stroke-linejoin:round}
+  .route-lights{stroke:#FFF3DC;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 22;animation:taxi 1.2s linear infinite}
+  .route-done{stroke:#7E6230;fill:none;stroke-linecap:round;stroke-linejoin:round}
+  @keyframes taxi{to{stroke-dashoffset:-23}}
+  .pulse{animation:pulse 1.6s ease-out infinite;transform-origin:center;transform-box:fill-box}
+  @keyframes pulse{0%{opacity:.9;transform:scale(.4)}80%{opacity:0;transform:scale(1.9)}100%{opacity:0;transform:scale(1.9)}}
+  @media (prefers-reduced-motion: reduce){.route-lights,.pulse{animation:none}}
+
+  /* ---------- UI flotante ---------- */
+  #topbar{position:fixed;top:calc(env(safe-area-inset-top, 0px) + 12px);left:12px;display:flex;align-items:center;gap:10px;
+    background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:16px;padding:9px 14px;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+  #topbar .logo{font-family:var(--disp);font-weight:700;font-size:17px;letter-spacing:.04em}
+  #topbar .logo b{color:var(--amber)}
+  #topbar .sub{font-size:10.5px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase}
+  #infoBtn{position:fixed;top:calc(env(safe-area-inset-top, 0px) + 12px);right:12px;z-index:30;width:42px;height:42px;border-radius:14px;
+    background:var(--panel);border:1px solid var(--line);color:var(--muted);font-size:17px;font-weight:700}
+  #recenter{position:fixed;right:14px;bottom:calc(40vh);z-index:30;width:46px;height:46px;border-radius:50%;display:none;
+    background:var(--panel);border:1px solid var(--line);color:var(--sky);font-size:20px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+  #toast{position:fixed;top:calc(env(safe-area-inset-top, 0px) + 66px);left:50%;transform:translateX(-50%) translateY(-8px);
+    background:#13213F;border:1px solid var(--line);color:var(--text);padding:10px 16px;border-radius:14px;font-size:13.5px;
+    z-index:60;opacity:0;pointer-events:none;transition:.25s;max-width:88vw;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* ---------- Tarjeta de lugar ---------- */
+  #poiCard{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 16px);z-index:50;
+    width:min(420px,calc(100vw - 24px));background:var(--panel);backdrop-filter:blur(12px);border:1px solid var(--line);
+    border-radius:20px;padding:16px;display:none;box-shadow:0 -10px 40px rgba(0,0,0,.5)}
+  #poiCard.open{display:block}
+  #poiCard h3{margin:0 0 2px;font-family:var(--disp);font-size:18px}
+  #poiCard .z{font-size:12px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+  #poiCard .row{display:flex;gap:10px;margin-top:14px}
+  #poiCard .x{position:absolute;top:10px;right:10px;background:none;color:var(--muted);font-size:18px}
+
+  .btn{flex:1;padding:13px 14px;border-radius:14px;font-size:14.5px;font-weight:700}
+  .btn-amber{background:var(--amber);color:#1E1300}
+  .btn-sky{background:rgba(91,197,255,.14);color:var(--sky);border:1px solid rgba(91,197,255,.4)}
+  .btn-ghost{background:#16264A;color:var(--text)}
+  .btn-stop{background:rgba(255,107,138,.15);color:var(--rose);border:1px solid rgba(255,107,138,.45)}
+
+  /* ---------- Hoja inferior ---------- */
+  #sheet{position:fixed;left:50%;transform:translateX(-50%);bottom:0;z-index:40;width:min(440px,100vw);
+    background:var(--panel);backdrop-filter:blur(14px);border:1px solid var(--line);border-bottom:0;
+    border-radius:22px 22px 0 0;padding:10px 16px calc(env(safe-area-inset-bottom,0px) + 14px);
+    box-shadow:0 -14px 50px rgba(0,0,0,.55);transition:transform .25s ease;max-height:62vh;display:flex;flex-direction:column}
+  #sheet.mini{transform:translateX(-50%) translateY(calc(100% - 86px))}
+  #handle{width:44px;height:5px;border-radius:3px;background:#33476F;margin:2px auto 10px;flex:none}
+  .eyebrow{font-family:var(--disp);font-size:11px;font-weight:700;letter-spacing:.3em;color:var(--amber);text-transform:uppercase;margin:2px 0 8px}
+  .panel{display:none;flex-direction:column;min-height:0}
+  .panel.on{display:flex}
+
+  #originChip{display:flex;align-items:center;gap:8px;background:#13213F;border:1px solid var(--line);border-radius:12px;
+    padding:9px 12px;margin-bottom:10px;font-size:13px;color:var(--muted);width:100%;text-align:left}
+  #originChip b{color:var(--sky);font-weight:600}
+  #originChip.picking{border-color:var(--sky);box-shadow:0 0 0 2px rgba(91,197,255,.2)}
+  #search{width:100%;background:#0C1730;border:1px solid var(--line);border-radius:13px;color:var(--text);
+    padding:12px 14px;font-size:15px;outline:none;font-family:var(--body)}
+  #search:focus{border-color:var(--amber-deep)}
+  #chips{display:flex;gap:7px;overflow-x:auto;padding:10px 0 4px;flex:none;scrollbar-width:none}
+  #chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;background:#13213F;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:600}
+  .chip.on{background:rgba(255,181,71,.14);border-color:var(--amber-deep);color:var(--amber)}
+  #list{overflow-y:auto;margin-top:6px;min-height:0}
+  .row-place{display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid #16264A;width:100%;background:none;text-align:left;color:var(--text)}
+  .row-place .ic{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:17px;flex:none}
+  .row-place .nm{font-size:14.5px;font-weight:600}
+  .row-place .zn{font-size:11.5px;color:var(--muted)}
+  .row-place .go{margin-left:auto;color:#46598A;font-size:16px}
+  .foot{font-size:10.5px;color:#5E739F;text-align:center;padding-top:9px;flex:none}
+
+  /* ruta */
+  #rtHead{display:flex;align-items:center;gap:10px}
+  #rtNames{flex:1;min-width:0}
+  .ft{display:flex;align-items:center;gap:8px;font-size:13.5px;padding:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dotA{width:9px;height:9px;border-radius:50%;background:var(--sky);flex:none}
+  .dotB{width:9px;height:9px;border-radius:50%;background:var(--rose);flex:none}
+  .icbtn{width:40px;height:40px;border-radius:12px;background:#16264A;color:var(--text);font-size:16px;flex:none}
+  #stats{display:flex;align-items:baseline;gap:14px;padding:10px 0 4px;flex-wrap:wrap}
+  #stats .big{font-family:var(--disp);font-weight:700;font-size:30px;color:var(--amber)}
+  #stats .sm{font-size:13px;color:var(--muted)}
+  #steps{overflow-y:auto;min-height:0;margin-top:4px;border-top:1px solid #1B2C50}
+  .step{display:flex;gap:12px;align-items:flex-start;padding:10px 2px;border-bottom:1px dashed #1E3158}
+  .step .si{font-size:16px;width:24px;text-align:center;flex:none}
+  .step .st{font-size:13.8px;line-height:1.35}
+  .step .sd{font-family:var(--disp);font-size:11.5px;color:var(--amber-deep);margin-top:2px}
+  .step.active{background:rgba(255,181,71,.08);border-radius:10px}
+  .btnrow{display:flex;gap:10px;padding-top:12px;flex:none}
+
+  /* navegación */
+  #navStep{display:flex;gap:14px;align-items:center;padding:4px 0 8px}
+  #navStep .nico{font-size:30px}
+  #navStep .ntxt{font-family:var(--disp);font-weight:700;font-size:18px;line-height:1.25}
+  #navNext{font-size:12.5px;color:var(--muted);padding-bottom:10px}
+  #navMeta{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding-bottom:8px}
+  #navMeta b{color:var(--text);font-family:var(--disp)}
+  #bar{height:7px;border-radius:4px;background:#16264A;overflow:hidden;flex:none}
+  #barFill{height:100%;width:0%;background:linear-gradient(90deg,var(--amber-deep),var(--amber));border-radius:4px;transition:width .3s linear}
+</style>
+</head>
+<body>
+
+<svg id="map" preserveAspectRatio="xMidYMid slice" viewBox="0 0 1920 1010">
+  <defs>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="7" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g id="lyZones"></g>
+  <g id="lyCorridors"></g>
+  <g id="lyAttach"></g>
+  <g id="lyLabels"></g>
+  <g id="lyRoute"></g>
+  <g id="lyPois"></g>
+  <g id="lyNav"></g>
+</svg>
+
+<header id="topbar">
+  <div>
+    <div class="logo">PTY <b>GO</b> ✈</div>
+    <div class="sub">Tocumen · T1 + T2 · Bus interterminal</div>
+  </div>
+</header>
+<button id="infoBtn" aria-label="Información">?</button>
+<button id="recenter" aria-label="Centrar">⌖</button>
+<div id="toast"></div>
+
+<div id="poiCard">
+  <button class="x" id="poiClose">✕</button>
+  <h3 id="poiName"></h3>
+  <div class="z" id="poiZone"></div>
+  <div class="row">
+    <button class="btn btn-sky" id="poiHere">📍 Estoy aquí</button>
+    <button class="btn btn-amber" id="poiGo">🧭 Llevarme ahí</button>
+  </div>
+</div>
+
+<section id="sheet">
+  <div id="handle"></div>
+
+  <!-- elegir destino / origen -->
+  <div class="panel on" id="panelSelect">
+    <div class="eyebrow" id="selTitle">¿A dónde vas?</div>
+    <button id="originChip">📍 Desde: <b id="originName">Entrada Principal T1</b> <span style="margin-left:auto;color:#46598A">cambiar</span></button>
+    <input id="search" type="text" placeholder="Busca puertas (101–225), baños, comida…" autocomplete="off">
+    <div id="chips"></div>
+    <div id="list"></div>
+    <div class="foot">Esquema basado en el diagrama interterminal oficial · distancias aproximadas</div>
+  </div>
+
+  <!-- resumen de ruta -->
+  <div class="panel" id="panelRoute">
+    <div id="rtHead">
+      <div id="rtNames">
+        <div class="ft"><span class="dotA"></span><span id="rtFrom"></span></div>
+        <div class="ft"><span class="dotB"></span><span id="rtTo"></span></div>
+      </div>
+      <button class="icbtn" id="swapBtn" title="Invertir">⇅</button>
+      <button class="icbtn" id="closeRoute" title="Cerrar">✕</button>
+    </div>
+    <div id="stats">
+      <span class="big" id="stTime">—</span>
+      <span class="sm" id="stDist">—</span>
+      <span class="sm" id="stSteps">—</span>
+    </div>
+    <div id="steps"></div>
+    <div class="btnrow">
+      <button class="btn btn-ghost" id="editBtn">Editar</button>
+      <button class="btn btn-amber" id="startBtn">▶ Iniciar recorrido</button>
+    </div>
+  </div>
+
+  <!-- navegación activa -->
+  <div class="panel" id="panelNav">
+    <div class="eyebrow">Siguiendo la ruta</div>
+    <div id="navStep"><div class="nico">⬆️</div><div class="ntxt">…</div></div>
+    <div id="navNext"></div>
+    <div id="navMeta"><span>Faltan <b id="navDist">—</b></span><span>Llegas en <b id="navTime">—</b></span></div>
+    <div id="bar"><div id="barFill"></div></div>
+    <div class="btnrow">
+      <button class="btn btn-stop" id="stopBtn">■ Detener recorrido</button>
+    </div>
+  </div>
+</section>
+
+<script>
+/* =====================================================================
+   PTY GO v2 — Navegador indoor (demo) del Aeropuerto Internacional de Tocumen
+   Geometría y numeración según el diagrama interterminal oficial:
+   T2 (medialuna, oeste · puertas 201–225) + T1 (este · puertas 101–147)
+   Conector peatonal + Bus Interterminal (104/105 ↔ 209 · ≈10 min)
+   ===================================================================== */
+
+const M = 0.75;                 // metros por unidad del mapa
+const WALK_SPEED = 1.25;        // m/s caminando
+const SIM_SPEED = 15;           // aceleración de la simulación
+
+/* ---------------- Red de pasillos (nodos caminables) ---------------- */
+const WALK = [
+  // Terminal 2 — espina de la medialuna (oeste → este)
+  ['a1', 165, 520, 'Terminal 2'], ['a2', 245, 528, 'Terminal 2'],
+  ['a3', 325, 520, 'Terminal 2'], ['a4', 400, 528, 'Terminal 2'],
+  ['a5', 465, 550, 'Terminal 2'], ['a6', 520, 580, 'Terminal 2'],
+  ['tg', 572, 640, 'Terminal 2'],                       // sur de la rotonda T2 (puerta 209 / bus)
+  ['th', 640, 628, 'Terminal 2'], ['ti', 700, 612, 'Terminal 2'],
+  ['tj', 755, 600, 'Terminal 2'], ['tk', 810, 590, 'Terminal 2'],
+  ['tl', 868, 580, 'Terminal 2'], ['tN', 935, 568, 'Terminal 2'],
+  // Conexión peatonal T2 ↔ T1
+  ['cn1', 990, 548, 'Conexión T1–T2'], ['cn2', 1050, 562, 'Conexión T1–T2'],
+  ['nw', 1115, 580, 'Conexión T1–T2'],
+  // Terminal 1 — edificio principal
+  ['ent', 1255, 520, 'Entrada Principal T1'],
+  ['hall',1255, 575, 'Vestíbulo de Check-in'],
+  ['sec', 1255, 618, 'Control de Seguridad'],
+  ['mig', 1255, 652, 'Migración'],
+  ['plaza',1255, 690, 'Plaza Central T1'],
+  ['md', 1360, 662, 'Plaza Central T1'],
+  ['wn', 1110, 672, 'Terminal 1 · Oeste'],
+  // Muelle noreste (puertas 101–115)
+  ['pb', 1462, 622, 'Muelle Noreste'],
+  ['p1', 1585, 596, 'Muelle Noreste'], ['p2', 1660, 580, 'Muelle Noreste'],
+  ['p3', 1715, 567, 'Muelle Noreste'], ['p4', 1795, 549, 'Muelle Noreste'],
+  ['p5', 1862, 536, 'Muelle Noreste'],
+  // Salas sur (puertas 128–139)
+  ['sc1',1165, 765, 'Salas Sur'], ['sc2',1255, 765, 'Salas Sur'],
+  ['sc3',1352, 765, 'Salas Sur'], ['sc4',1432, 765, 'Salas Sur'],
+  // Brazo sureste (puertas 120–127)
+  ['e1', 1472, 700, 'Salas 120–127'], ['se1',1505, 802, 'Salas 120–127'],
+  // Salas suroeste (puertas 140–147)
+  ['sw1',1120, 808, 'Salas 140–147'],
+];
+const WALK_EDGES = [
+  // T2
+  ['a1','a2'],['a2','a3'],['a3','a4'],['a4','a5'],['a5','a6'],['a6','tg'],
+  ['tg','th'],['th','ti'],['ti','tj'],['tj','tk'],['tk','tl'],['tl','tN'],
+  // conexión peatonal
+  ['tN','cn1'],['cn1','cn2'],['cn2','nw'],['nw','wn'],['wn','plaza'],
+  // T1 interior (lado tierra → lado aire)
+  ['ent','hall'],['hall','sec'],['sec','mig'],['mig','plaza'],
+  ['plaza','md'],['md','pb'],
+  ['pb','p1'],['p1','p2'],['p2','p3'],['p3','p4'],['p4','p5'],
+  ['plaza','sc2'],['sc1','sc2'],['sc2','sc3'],['sc3','sc4'],
+  ['pb','e1'],['e1','sc4'],['sc4','se1'],
+  ['sc1','sw1'],
+];
+
+/* ------------- Puertas reales según el diagrama [n.º, x, y, nodo] ------------- */
+const GATES = [
+  // T1 · Muelle noreste — fila superior
+  [101,1585,572,'p1'],[102,1645,559,'p2'],[103,1700,547,'p3'],
+  [106,1757,534,'p4'],[107,1805,524,'p4'],[108,1858,512,'p5'],
+  // T1 · Muelle noreste — fila inferior
+  [115,1585,620,'p1'],[114,1645,607,'p2'],[112,1700,595,'p3'],
+  [111,1757,582,'p4'],[110,1805,572,'p4'],[109,1858,560,'p5'],
+  // T1 · Brazo sureste (rotonda)
+  [120,1502,668,'e1'],[121,1532,714,'e1'],[122,1568,750,'se1'],
+  [123,1612,806,'se1'],[124,1592,862,'se1'],[125,1532,902,'se1'],
+  [126,1465,896,'se1'],[127,1448,842,'se1'],
+  // T1 · Salas sur
+  [128,1398,812,'sc4'],[130,1352,812,'sc3'],[133,1305,812,'sc3'],
+  [135,1255,812,'sc2'],[137,1205,812,'sc1'],[139,1155,812,'sc1'],
+  // T1 · Salas suroeste (posiciones remotas)
+  [140,1130,858,'sw1'],[141,1084,902,'sw1'],[142,1014,898,'sw1'],
+  [143, 990,848,'sw1'],[144,1044,792,'sw1'],
+  [145,1052,712,'wn'],[146,1062,676,'wn'],[147,1078,640,'wn'],
+  // T2 · medialuna
+  [201, 880,608,'tl'],[202, 838,618,'tk'],[203, 792,626,'tk'],
+  [204, 752,636,'tj'],[207, 702,648,'ti'],[208, 642,662,'th'],
+  [209, 548,690,'tg'],[210, 482,628,'a5'],[211, 445,618,'a5'],
+  [215, 398,596,'a4'],[216, 352,592,'a4'],[217, 322,584,'a3'],
+  [218, 285,588,'a3'],[219, 245,592,'a2'],[220, 195,582,'a2'],
+  [221, 115,548,'a1'],[222, 118,500,'a1'],[223, 180,470,'a1'],
+  [224, 237,462,'a2'],[225, 292,460,'a3'],
+];
+
+/* ------------- Servicios y comercios [id, nombre, cat, icono, x, y, nodo] ------------- */
+const POIS = [
+  // T1 · lado tierra
+  ['ck','Mostradores de Check-in T1','servicio','🧾',1185,560,'hall'],
+  ['inf','Información','servicio','ℹ️',1325,560,'hall'],
+  ['eq','Reclamo de equipaje','servicio','🧳',1180,508,'ent'],
+  ['tx','Salida · Taxis y buses','servicio','🚕',1330,505,'ent'],
+  ['bn1','Baños · Check-in','banos','🚻',1130,558,'hall'],
+  // T1 · lado aire
+  ['df1','Duty Free Attenza T1','tienda','🛍️',1185,688,'plaza'],
+  ['fc','Food Court T1','comida','🍔',1325,688,'plaza'],
+  ['ph','Farmacia','tienda','💊',1325,652,'plaza'],
+  ['club','Copa Club · Sala VIP','servicio','🛋️',1395,648,'md'],
+  ['bnP','Baños · Salas T1','banos','🚻',1300,735,'sc2'],
+  ['bnSE','Baños · Salas 120–127','banos','🚻',1452,778,'se1'],
+  // Conexión
+  ['caf','Café Durán · Conector','comida','☕',988,512,'cn1'],
+  ['tda','Souvenirs Panamá','tienda','🎁',1052,528,'cn2'],
+  // T2
+  ['ck2','Check-in Terminal 2','servicio','🧾',640,592,'th'],
+  ['df2','Duty Free Attenza T2','tienda','🛍️',498,545,'a6'],
+  ['bn2','Baños · Terminal 2','banos','🚻',505,612,'a6'],
+  ['fcT2','Restaurantes T2','comida','🍜',300,492,'a3'],
+  ['clb2','Copa Club T2','servicio','🛋️',700,578,'ti'],
+  // Paradas del Bus Interterminal (10 min)
+  ['bst1','Bus Interterminal T1 · Puertas 104-105','servicio','🚌',1722,602,'p3'],
+  ['bst2','Bus Interterminal T2 · Puerta 209','servicio','🚌',598,700,'tg'],
+];
+
+/* Lugares que viven sobre un nodo del pasillo */
+const NODE_PLACES = [
+  ['p_ent','Entrada Principal T1','servicio','🚪','ent'],
+  ['p_sec','Control de Seguridad','servicio','🛡️','sec'],
+  ['p_mig','Migración','servicio','🛂','mig'],
+];
+
+const CATS = { gate:'Puertas', banos:'Baños', comida:'Comida', tienda:'Tiendas', servicio:'Servicios' };
+const CAT_COLOR = { gate:'#FFB547', banos:'#5BC5FF', comida:'#FF8A5C', tienda:'#B9A7FF', servicio:'#93A9D1' };
+const STOP_COLOR = { bst1:'#FF4FA0', bst2:'#D9E021' };
+
+/* ---------------- Bus Interterminal ---------------- */
+const BUS = { a:'bst1', b:'bst2', sec:600 };   // ≈10 min, como el rótulo oficial
+const BUS_PATH = [
+  [1722,602],[1660,650],[1565,705],[1620,790],[1600,880],[1490,935],
+  [1330,938],[1170,915],[1030,868],[885,800],[745,742],[640,718],[598,700]
+];
+
+/* ---------------- Construcción de nodos, lugares y grafo ---------------- */
+const NODES = {};
+WALK.forEach(([id,x,y,zone]) => NODES[id] = {id,x,y,zone});
+
+const PLACES = [];
+GATES.forEach(([n,x,y,at]) => {
+  const id = 'g'+n;
+  NODES[id] = {id,x,y,zone:NODES[at].zone};
+  PLACES.push({id,name:'Puerta '+n,cat:'gate',icon:'🛫',node:id,at,gate:n});
+});
+POIS.forEach(([id,name,cat,icon,x,y,at]) => {
+  NODES[id] = {id,x,y,zone:NODES[at].zone};
+  PLACES.push({id,name,cat,icon,node:id,at});
+});
+NODE_PLACES.forEach(([id,name,cat,icon,node]) => {
+  PLACES.push({id,name,cat,icon,node});
+});
+
+const ALL_EDGES = WALK_EDGES.concat(
+  GATES.map(([n,,,at]) => ['g'+n, at]),
+  POIS.map(([id,,,,,,at]) => [id, at])
+);
+const GRAPH = {};
+ALL_EDGES.forEach(([a,b]) => {
+  const w = Math.hypot(NODES[a].x-NODES[b].x, NODES[a].y-NODES[b].y);
+  (GRAPH[a] = GRAPH[a] || []).push([b,w]);
+  (GRAPH[b] = GRAPH[b] || []).push([a,w]);
+});
+// arista del bus: peso equivalente en "unidades caminadas" (10 min al paso normal)
+const BUS_W = BUS.sec * WALK_SPEED / M;
+GRAPH[BUS.a].push([BUS.b, BUS_W]);
+GRAPH[BUS.b].push([BUS.a, BUS_W]);
+
+const placeById = id => PLACES.find(p => p.id === id);
+const nodeOfPlace = p => p.node;
+const isBusHop = (a,b) => (a===BUS.a&&b===BUS.b)||(a===BUS.b&&b===BUS.a);
+
+/* ---------------- Dijkstra ---------------- */
+function shortestPath(a, b){
+  if (a === b) return [a];
+  const dist = {}, prev = {}, Q = new Set(Object.keys(GRAPH));
+  Q.forEach(k => dist[k] = Infinity);
+  dist[a] = 0;
+  while (Q.size){
+    let u = null, best = Infinity;
+    Q.forEach(k => { if (dist[k] < best){ best = dist[k]; u = k; } });
+    if (u === null) break;
+    Q.delete(u);
+    if (u === b) break;
+    GRAPH[u].forEach(([v,w]) => {
+      if (Q.has(v) && dist[u] + w < dist[v]){ dist[v] = dist[u] + w; prev[v] = u; }
+    });
+  }
+  if (dist[b] === Infinity) return null;
+  const path = [b];
+  let c = b;
+  while (c !== a){ c = prev[c]; if (c === undefined) return null; path.unshift(c); }
+  return path;
+}
+
+/* ---------------- Ensamble de la ruta (a pie + bus) ----------------
+   Convierte la lista de nodos en una polilínea con modos por segmento,
+   tiempos acumulados en segundos y metros caminados acumulados.      */
+function assembleRoute(pathIds){
+  const pts = [], segMode = [], nodeAtPt = [];
+  const n0 = NODES[pathIds[0]];
+  pts.push({x:n0.x, y:n0.y}); nodeAtPt.push(0);
+  for (let i = 0; i < pathIds.length - 1; i++){
+    const a = pathIds[i], b = pathIds[i+1];
+    if (isBusHop(a,b)){
+      const seq = (a === BUS.a) ? BUS_PATH : [...BUS_PATH].reverse();
+      for (let k = 1; k < seq.length; k++){
+        pts.push({x:seq[k][0], y:seq[k][1]});
+        segMode.push('bus'); nodeAtPt.push(null);
+      }
+    } else {
+      const B = NODES[b];
+      pts.push({x:B.x, y:B.y});
+      segMode.push('walk'); nodeAtPt.push(null);
+    }
+    nodeAtPt[pts.length-1] = i+1;
+  }
+  let busLen = 0;
+  for (let s = 0; s < segMode.length; s++)
+    if (segMode[s] === 'bus') busLen += Math.hypot(pts[s+1].x-pts[s].x, pts[s+1].y-pts[s].y);
+  const cumSec = [0], cumM = [0];
+  let walkM = 0;
+  for (let s = 0; s < segMode.length; s++){
+    const du = Math.hypot(pts[s+1].x-pts[s].x, pts[s+1].y-pts[s].y);
+    if (segMode[s] === 'bus'){
+      cumSec.push(cumSec[s] + BUS.sec * (du / busLen));
+      cumM.push(cumM[s]);
+    } else {
+      const dm = du * M;
+      walkM += dm;
+      cumSec.push(cumSec[s] + dm / WALK_SPEED);
+      cumM.push(cumM[s] + dm);
+    }
+  }
+  const secAtNode = [], mAtNode = [];
+  pts.forEach((p, idx) => {
+    const ni = nodeAtPt[idx];
+    if (ni != null){ secAtNode[ni] = cumSec[idx]; mAtNode[ni] = cumM[idx]; }
+  });
+  return { pts, segMode, cumSec, cumM,
+           totalSec: cumSec[cumSec.length-1], walkM,
+           hasBus: busLen > 0, secAtNode, mAtNode };
+}
+
+/* ---------------- Indicaciones paso a paso ---------------- */
+const CHECKPOINTS = {
+  sec: { icon:'🛡️', txt:'Control de Seguridad: pase de abordar a mano y electrónicos en bandeja' },
+  mig: { icon:'🛂', txt:'Migración: prepara tu pasaporte' },
+};
+function angDiff(a,b){ let d = b - a; while (d >  Math.PI) d -= 2*Math.PI; while (d < -Math.PI) d += 2*Math.PI; return d; }
+function cardinal(h){
+  const dx = Math.cos(h), dy = Math.sin(h);
+  return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'este' : 'oeste') : (dy > 0 ? 'sur' : 'norte');
+}
+
+function buildSteps(pathIds, destName){
+  const R = assembleRoute(pathIds);
+  const P = pathIds.map(id => NODES[id]);
+
+  // tramos: rectas fusionadas, cortadas en controles; el bus es su propio tramo
+  const runs = [];
+  let cur = null;
+  for (let i = 0; i < P.length - 1; i++){
+    const a = pathIds[i], b = pathIds[i+1];
+    if (isBusHop(a,b)){
+      runs.push({ bus:true, toT1: b === BUS.a, iStart:i, iEnd:i+1 });
+      cur = null;
+      continue;
+    }
+    const h = Math.atan2(P[i+1].y - P[i].y, P[i+1].x - P[i].x);
+    if (cur && Math.abs(angDiff(cur.h1, h)) < 0.30){
+      cur.h1 = h; cur.iEnd = i+1;
+    } else {
+      cur = { h0:h, h1:h, iStart:i, iEnd:i+1 };
+      runs.push(cur);
+    }
+    const endId = pathIds[i+1];
+    if (CHECKPOINTS[endId] && i+1 < P.length-1){
+      cur.cpAfter = endId;
+      cur = null;
+    }
+  }
+
+  const steps = [];
+  runs.forEach((r, i) => {
+    if (r.bus){
+      const dest = r.toT1
+        ? 'la Terminal 1 — bajate en las puertas 104-105'
+        : 'la Terminal 2 — bajate en la puerta 209';
+      steps.push({ txt:`Toma el Bus Interterminal hacia ${dest}`, icon:'🚌',
+                   dist:0, busMin: Math.round(BUS.sec/60), end:R.secAtNode[r.iEnd], run:r });
+      return;
+    }
+    const dist = R.mAtNode[r.iEnd] - R.mAtNode[r.iStart];
+    const zone = P[r.iEnd].zone;
+    const prev = runs[i-1];
+    let txt, icon;
+    if (i === 0){
+      txt = `Camina hacia el ${cardinal(r.h0)} por ${zone}`; icon = '⬆️';
+    } else if (prev && prev.bus){
+      txt = `Al bajar del bus, camina hacia el ${cardinal(r.h0)} por ${zone}`; icon = '⬆️';
+    } else {
+      const t = angDiff(prev.h1, r.h0);
+      const deg = Math.abs(t) * 180 / Math.PI;
+      if (deg > 150){ txt = `Date la vuelta y regresa hacia ${zone}`; icon = '↩️'; }
+      else if (deg >= 25){
+        const dir = t > 0 ? 'derecha' : 'izquierda';
+        txt = `Gira a la ${dir} hacia ${zone}`;
+        icon = t > 0 ? '➡️' : '⬅️';
+      } else { txt = `Continúa recto por ${zone}`; icon = '⬆️'; }
+    }
+    steps.push({ txt, icon, dist, end: R.secAtNode[r.iEnd], run:r });
+    if (r.cpAfter){
+      const c = CHECKPOINTS[r.cpAfter];
+      steps.push({ txt:c.txt, icon:c.icon, dist:0, end: Math.min(R.totalSec, R.secAtNode[r.iEnd] + 8) });
+    }
+  });
+
+  // llegada: si el último tramo es el "saltito" hacia el lugar, decir de qué lado queda
+  let arrival = `Llegaste a ${destName}`;
+  const lastRunStepIdx = steps.map(s => !!s.run && !s.run.bus).lastIndexOf(true);
+  const last = steps[lastRunStepIdx];
+  if (last && last.dist < 18){
+    const ri = runs.indexOf(last.run);
+    const prevRun = runs[ri-1];
+    if (prevRun && !prevRun.bus){
+      const t = angDiff(prevRun.h1, last.run.h0);
+      const deg = Math.abs(t) * 180 / Math.PI;
+      const side = deg >= 25 ? (t > 0 ? 'a tu derecha' : 'a tu izquierda') : 'justo al frente';
+      steps.splice(lastRunStepIdx, 1);
+      arrival = `${destName} está ${side}`;
+    }
+  }
+  steps.push({ txt: arrival, icon:'🏁', dist:0, end: R.totalSec });
+  steps.forEach(s => delete s.run);
+
+  return Object.assign(R, { steps });
+}
+
+/* punto sobre la ruta a "s" SEGUNDOS del inicio */
+function pointAt(route, s){
+  const { pts, cumSec } = route;
+  if (s <= 0) return pts[0];
+  for (let i = 1; i < pts.length; i++){
+    if (s <= cumSec[i]){
+      const f = (s - cumSec[i-1]) / Math.max(0.0001, cumSec[i] - cumSec[i-1]);
+      return { x: pts[i-1].x + (pts[i].x - pts[i-1].x) * f,
+               y: pts[i-1].y + (pts[i].y - pts[i-1].y) * f };
+    }
+  }
+  return pts[pts.length-1];
+}
+/* metros caminados acumulados a "s" segundos */
+function metersAt(route, s){
+  const { cumSec, cumM } = route;
+  if (s <= 0) return 0;
+  for (let i = 1; i < cumSec.length; i++){
+    if (s <= cumSec[i]){
+      const f = (s - cumSec[i-1]) / Math.max(0.0001, cumSec[i] - cumSec[i-1]);
+      return cumM[i-1] + (cumM[i] - cumM[i-1]) * f;
+    }
+  }
+  return cumM[cumM.length-1];
+}
+function fmtTime(sec){ return Math.max(1, Math.ceil(sec/60)) + ' min'; }
+function fmtDist(m){ return m >= 1000 ? (m/1000).toFixed(1)+' km' : Math.round(m/5)*5 + ' m'; }
+function norm(s){ return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''); }
+
+/* =====================================================================
+   Interfaz (solo en navegador)
+   ===================================================================== */
+function boot(){
+  const $ = id => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = $('map');
+  const lyZones=$('lyZones'), lyCorr=$('lyCorridors'), lyAtt=$('lyAttach'),
+        lyLab=$('lyLabels'), lyRoute=$('lyRoute'), lyPois=$('lyPois'), lyNav=$('lyNav');
+
+  const S = (tag, attrs, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    (parent || svg).appendChild(e);
+    return e;
+  };
+
+  /* ---------- estado ---------- */
+  let originId = 'p_ent', destId = null, picking = 'dest';
+  let route = null, sim = null, followCam = true, catFilter = 'all';
+  let view = { x:0, y:0, w:1920, h:1010 }, targetView = null;
+
+  /* ---------- dibujo estático ---------- */
+  const poly = pts => pts.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ')+' Z';
+
+  // Terminal 2 — medialuna con rotonda
+  S('path',{d:poly([
+    [148,492],[210,452],[290,442],[380,452],[455,478],[520,515],[575,548],
+    [628,585],[700,572],[770,560],[845,550],[935,545],
+    [935,592],[845,592],[770,602],[700,615],[635,640],[600,668],[565,690],
+    [520,665],[470,648],[410,628],[350,615],[300,612],[250,618],[195,605],[148,545]
+  ]),class:'zone-shape'},lyZones);
+  S('circle',{cx:552,cy:588,r:34,fill:'var(--bg)',stroke:'#1B2C50','stroke-width':1.5},lyZones);
+
+  // Conexión peatonal T2 ↔ T1
+  S('path',{d:poly([[935,545],[1108,560],[1108,614],[935,592]]),class:'zone-shape'},lyZones);
+
+  // Terminal 1 — edificio principal + acceso
+  S('path',{d:poly([[1205,505],[1305,505],[1305,548],[1205,548]]),class:'zone-shape'},lyZones);
+  S('path',{d:poly([[1105,548],[1460,548],[1460,712],[1105,712]]),class:'zone-shape'},lyZones);
+  // Muelle noreste (banda inclinada)
+  S('path',{d:poly([[1460,598],[1872,505],[1882,548],[1470,650]]),class:'zone-shape'},lyZones);
+  // Unión plaza ↔ salas sur + salas sur
+  S('path',{d:poly([[1230,712],[1280,712],[1280,742],[1230,742]]),class:'zone-shape'},lyZones);
+  S('path',{d:poly([[1130,742],[1445,742],[1445,788],[1130,788]]),class:'zone-shape'},lyZones);
+  // Brazo sureste + rotonda
+  S('path',{d:poly([[1425,752],[1482,776],[1462,812],[1413,788]]),class:'zone-shape'},lyZones);
+  S('circle',{cx:1505,cy:802,r:34,class:'zone-shape'},lyZones);
+  // Salas suroeste (módulo)
+  S('path',{d:poly([[1098,788],[1142,788],[1142,832],[1098,832]]),class:'zone-shape'},lyZones);
+
+  // Recorrido del Bus Interterminal (referencia, como en el diagrama)
+  S('path',{d:BUS_PATH.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' '),class:'busline'},lyZones);
+
+  WALK_EDGES.forEach(([a,b]) => {
+    const A=NODES[a], B=NODES[b];
+    S('line',{x1:A.x,y1:A.y,x2:B.x,y2:B.y,class:'corridor','stroke-width':34},lyCorr);
+  });
+  WALK_EDGES.forEach(([a,b]) => {
+    const A=NODES[a], B=NODES[b];
+    S('line',{x1:A.x,y1:A.y,x2:B.x,y2:B.y,class:'centerline'},lyCorr);
+  });
+  ALL_EDGES.forEach(([a,b]) => {
+    if (WALK_EDGES.some(([x,y]) => (x===a&&y===b)||(x===b&&y===a))) return;
+    const A=NODES[a], B=NODES[b];
+    S('line',{x1:A.x,y1:A.y,x2:B.x,y2:B.y,class:'attach'},lyAtt);
+  });
+
+  [['TERMINAL 2',350,418],['CONEXIÓN T1–T2',1022,498],['TERMINAL 1',1258,462],
+   ['MUELLE NORESTE',1688,468],['SALAS SUR',1288,868],['SALAS 140–147',1008,948],
+   ['SALAS 120–127',1610,948]
+  ].forEach(([t,x,y]) => { const e=S('text',{x,y,class:'zone-label'},lyLab); e.textContent=t; });
+
+  /* ---------- marcadores ---------- */
+  const markerByPlace = {};
+  PLACES.forEach(p => {
+    const n = NODES[p.node];
+    const g = S('g',{'data-place':p.id},lyPois);
+    if (p.cat === 'gate'){
+      S('rect',{x:n.x-19,y:n.y-13,width:38,height:26,rx:8,fill:'#142446',stroke:'#33508A','stroke-width':1.5},g);
+      const t = S('text',{x:n.x,y:n.y+4.5,class:'gate-num'},g);
+      t.textContent = p.gate;
+    } else {
+      const col = STOP_COLOR[p.id] || CAT_COLOR[p.cat];
+      S('circle',{cx:n.x,cy:n.y,r:14.5,fill:'#0F1B38',stroke:col,'stroke-width': STOP_COLOR[p.id]?2.4:1.6},g);
+      const ic = S('text',{x:n.x,y:n.y+4.5,'text-anchor':'middle','font-size':'13'},g);
+      ic.textContent = p.icon;
+      const sideLabel = (p.id==='p_sec'||p.id==='p_mig');
+      const lb = S('text',{
+        x: sideLabel ? n.x+22 : n.x,
+        y: sideLabel ? n.y+4  : n.y+30,
+        class:'poi-label','text-anchor': sideLabel ? 'start':'middle'},g);
+      lb.textContent = STOP_COLOR[p.id] ? (p.id==='bst1' ? '🚌 104·105' : '🚌 209') : p.name;
+      if (STOP_COLOR[p.id]) lb.setAttribute('fill', STOP_COLOR[p.id]);
+    }
+    S('circle',{cx:n.x,cy:n.y,r:26,fill:'transparent'},g); // área táctil
+    markerByPlace[p.id] = g;
+  });
+
+  // anillo "estás aquí" sobre el origen
+  const originRing = S('circle',{r:21,fill:'none',stroke:'#5BC5FF','stroke-width':2.5,opacity:.95},lyNav);
+  const originPulse = S('circle',{r:21,fill:'none',stroke:'#5BC5FF','stroke-width':2,class:'pulse'},lyNav);
+  function placeOriginRing(){
+    const n = NODES[nodeOfPlace(placeById(originId))];
+    [originRing,originPulse].forEach(c => { c.setAttribute('cx',n.x); c.setAttribute('cy',n.y); });
+  }
+
+  /* ---------- cámara ---------- */
+  function applyView(){ svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`); }
+  function scaleOf(){ const r = svg.getBoundingClientRect(); return Math.max(r.width/view.w, r.height/view.h); }
+  function toWorld(px,py){
+    const r = svg.getBoundingClientRect(), s = scaleOf();
+    return { x: view.x + view.w/2 + (px - r.left - r.width/2)/s,
+             y: view.y + view.h/2 + (py - r.top  - r.height/2)/s };
+  }
+  function clampView(){
+    view.w = Math.min(3400, Math.max(170, view.w));
+    view.h = Math.min(3400, Math.max(120, view.h));
+  }
+  function fitBBox(b, pad){
+    const r = svg.getBoundingClientRect(), ar = r.width / r.height;
+    let w = (b.x2-b.x1) + pad*2, h = (b.y2-b.y1) + pad*2;
+    if (w/h < ar) w = h*ar; else h = w/ar;
+    targetView = { x:(b.x1+b.x2)/2 - w/2, y:(b.y1+b.y2)/2 - h/2, w, h };
+  }
+  function camLoop(){
+    if (targetView){
+      const k = 0.18;
+      view.x += (targetView.x-view.x)*k; view.y += (targetView.y-view.y)*k;
+      view.w += (targetView.w-view.w)*k; view.h += (targetView.h-view.h)*k;
+      if (Math.abs(targetView.w-view.w) < .5 && Math.abs(targetView.x-view.x) < .5) targetView = null;
+      applyView();
+    }
+    requestAnimationFrame(camLoop);
+  }
+
+  /* ---------- pan & zoom táctil ---------- */
+  const ptrs = new Map();
+  let moved = 0, downAt = null, lastPinch = null;
+  svg.addEventListener('pointerdown', e => {
+    svg.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    moved = 0; downAt = {x:e.clientX, y:e.clientY};
+    lastPinch = null;
+  });
+  svg.addEventListener('pointermove', e => {
+    if (!ptrs.has(e.pointerId)) return;
+    const prev = ptrs.get(e.pointerId);
+    ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if (ptrs.size === 1){
+      const s = scaleOf();
+      view.x -= (e.clientX - prev.x)/s;
+      view.y -= (e.clientY - prev.y)/s;
+      moved += Math.abs(e.clientX-prev.x) + Math.abs(e.clientY-prev.y);
+      if (moved > 6){ targetView = null; if (sim) followCam = false; updateRecenter(); }
+      applyView();
+    } else if (ptrs.size === 2){
+      const [a,b] = [...ptrs.values()];
+      const d = Math.hypot(a.x-b.x, a.y-b.y);
+      const mid = {x:(a.x+b.x)/2, y:(a.y+b.y)/2};
+      if (lastPinch){
+        zoomAt(mid.x, mid.y, d/lastPinch.d);
+        const s = scaleOf();
+        view.x -= (mid.x-lastPinch.mid.x)/s;
+        view.y -= (mid.y-lastPinch.mid.y)/s;
+        applyView();
+      }
+      lastPinch = {d, mid};
+      moved = 99; targetView = null; if (sim) followCam = false; updateRecenter();
+    }
+  });
+  function endPtr(e){
+    ptrs.delete(e.pointerId);
+    lastPinch = null;
+    if (moved < 8 && downAt){
+      const w = toWorld(downAt.x, downAt.y);
+      let best = null, bd = 1e9;
+      PLACES.forEach(p => {
+        const n = NODES[nodeOfPlace(p)];
+        const d = Math.hypot(n.x-w.x, n.y-w.y);
+        if (d < bd){ bd = d; best = p; }
+      });
+      const s = scaleOf();
+      if (best && bd < Math.max(26, 30/s*1)) openPoiCard(best);
+      else if (bd >= 26) closePoiCard();
+    }
+    downAt = null;
+  }
+  svg.addEventListener('pointerup', endPtr);
+  svg.addEventListener('pointercancel', endPtr);
+  svg.addEventListener('wheel', e => {
+    e.preventDefault();
+    zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.15 : 1/1.15);
+  }, {passive:false});
+  function zoomAt(px,py,f){
+    const p = toWorld(px,py);
+    const cx = view.x+view.w/2, cy = view.y+view.h/2;
+    view.w /= f; view.h /= f; clampView();
+    const ncx = p.x + (cx-p.x)/f, ncy = p.y + (cy-p.y)/f;
+    view.x = ncx - view.w/2; view.y = ncy - view.h/2;
+    targetView = null; applyView();
+  }
+
+  /* ---------- UI básica ---------- */
+  let toastTimer = null;
+  function toast(msg, ms){
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms || 2600);
+  }
+  function showPanel(name){
+    ['panelSelect','panelRoute','panelNav'].forEach(p => $(p).classList.toggle('on', p === name));
+    $('sheet').classList.remove('mini');
+  }
+  $('handle').addEventListener('click', () => $('sheet').classList.toggle('mini'));
+  $('infoBtn').addEventListener('click', () =>
+    toast('Esquema basado en el diagrama interterminal oficial de Tocumen (puertas 101–147 y 201–225 reales). Posiciones aproximadas. Tu ubicación se elige a mano; en producción se usaría posicionamiento indoor (beacons BLE / Wi-Fi). El Bus Interterminal 104/105 ↔ 209 tarda ≈10 min.', 6500));
+
+  /* ---------- tarjeta de lugar ---------- */
+  let cardPlace = null;
+  function openPoiCard(p){
+    cardPlace = p;
+    $('poiName').textContent = (p.icon ? p.icon+' ' : '') + p.name;
+    $('poiZone').textContent = NODES[nodeOfPlace(p)].zone;
+    $('poiCard').classList.add('open');
+  }
+  function closePoiCard(){ $('poiCard').classList.remove('open'); cardPlace = null; }
+  $('poiClose').addEventListener('click', closePoiCard);
+  $('poiHere').addEventListener('click', () => { if (cardPlace) setOrigin(cardPlace.id); closePoiCard(); });
+  $('poiGo').addEventListener('click', () => { if (cardPlace) setDest(cardPlace.id); closePoiCard(); });
+
+  /* ---------- lista y búsqueda ---------- */
+  const chipsDef = [['all','Todo'],['gate','🛫 Puertas'],['banos','🚻 Baños'],['comida','🍔 Comida'],['tienda','🛍️ Tiendas'],['servicio','🧭 Servicios']];
+  chipsDef.forEach(([id,label]) => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (id==='all' ? ' on' : '');
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      catFilter = id;
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('on'));
+      b.classList.add('on');
+      renderList();
+    });
+    $('chips').appendChild(b);
+  });
+
+  function renderList(){
+    const q = norm($('search').value.trim());
+    const list = $('list'); list.innerHTML = '';
+    let items = PLACES.filter(p => catFilter==='all' || p.cat===catFilter);
+    if (q) items = items.filter(p => norm(p.name).includes(q) || norm(NODES[nodeOfPlace(p)].zone).includes(q));
+    items.sort((a,b) => a.cat===b.cat
+      ? (a.gate&&b.gate ? a.gate-b.gate : a.name.localeCompare(b.name))
+      : Object.keys(CATS).indexOf(a.cat)-Object.keys(CATS).indexOf(b.cat));
+    items.slice(0,80).forEach(p => {
+      const row = document.createElement('button');
+      row.className = 'row-place';
+      const zone = NODES[nodeOfPlace(p)].zone;
+      row.innerHTML = `<span class="ic" style="background:${CAT_COLOR[p.cat]}22;border:1px solid ${CAT_COLOR[p.cat]}55">${p.cat==='gate'?'🛫':p.icon}</span>
+        <span><div class="nm">${p.name}</div><div class="zn">${zone} · ${CATS[p.cat]}</div></span>
+        <span class="go">›</span>`;
+      row.addEventListener('click', () => {
+        if (picking === 'origin') setOrigin(p.id); else setDest(p.id);
+      });
+      list.appendChild(row);
+    });
+    if (!items.length){
+      const d = document.createElement('div');
+      d.className = 'foot'; d.style.padding = '18px 0';
+      d.textContent = 'Sin resultados. Prueba con otro nombre.';
+      list.appendChild(d);
+    }
+  }
+  $('search').addEventListener('input', renderList);
+  $('originChip').addEventListener('click', () => {
+    picking = 'origin';
+    $('originChip').classList.add('picking');
+    $('selTitle').textContent = '¿Dónde estás ahora?';
+    $('search').placeholder = 'Elige tu ubicación actual…';
+    toast('Toca el lugar donde estás (en la lista o en el mapa).');
+  });
+
+  /* ---------- origen / destino / ruta ---------- */
+  function resetPicking(){
+    picking = 'dest';
+    $('originChip').classList.remove('picking');
+    $('selTitle').textContent = '¿A dónde vas?';
+    $('search').placeholder = 'Busca puertas (101–225), baños, comida…';
+  }
+  function setOrigin(id){
+    originId = id;
+    $('originName').textContent = placeById(id).name;
+    placeOriginRing();
+    resetPicking();
+    if (destId) buildRoute(); else toast(`Listo: estás en ${placeById(id).name}.`);
+  }
+  function setDest(id){
+    if (id === originId){ toast('Ya estás ahí 😄'); return; }
+    destId = id;
+    buildRoute();
+  }
+
+  let routeEls = null;
+  function clearRouteDrawing(){
+    lyRoute.innerHTML = '';
+    lyNav.querySelectorAll('.tmp').forEach(e => e.remove());
+    routeEls = null;
+  }
+  function buildRoute(){
+    stopSim(true);
+    clearRouteDrawing();
+    const o = placeById(originId), d = placeById(destId);
+    const path = shortestPath(nodeOfPlace(o), nodeOfPlace(d));
+    if (!path || path.length < 2){ toast('No encontré ruta entre esos puntos.'); destId = null; return; }
+    route = buildSteps(path, d.name);
+    route.destName = d.name;
+
+    const dStr = route.pts.map((p,i) => (i?'L':'M') + p.x + ' ' + p.y).join(' ');
+    S('path',{d:dStr,class:'route-glow','stroke-width':22},lyRoute);
+    const done = S('path',{d:'M0 0',class:'route-done','stroke-width':10},lyRoute);
+    const main = S('path',{d:dStr,class:'route-main','stroke-width':10,filter:'url(#glow)'},lyRoute);
+    S('path',{d:dStr,class:'route-lights','stroke-width':4},lyRoute);
+    const A = route.pts[0], B = route.pts[route.pts.length-1];
+    S('circle',{cx:B.x,cy:B.y,r:10,fill:'var(--rose)',stroke:'#fff','stroke-width':2.5,class:'tmp'},lyNav);
+    S('circle',{cx:B.x,cy:B.y,r:10,fill:'none',stroke:'var(--rose)','stroke-width':2,class:'pulse tmp'},lyNav);
+    const dot = S('circle',{cx:A.x,cy:A.y,r:9,fill:'var(--sky)',stroke:'#fff','stroke-width':2.5,class:'tmp'},lyNav);
+    routeEls = { done, main, dot };
+
+    // panel
+    $('rtFrom').textContent = o.name;
+    $('rtTo').textContent = d.name;
+    $('stTime').textContent = '≈ ' + fmtTime(route.totalSec);
+    $('stDist').textContent = fmtDist(route.walkM) + ' a pie' + (route.hasBus ? ' + 🚌 bus' : '');
+    $('stSteps').textContent = route.steps.length + ' indicaciones';
+    const stepsEl = $('steps'); stepsEl.innerHTML = '';
+    route.steps.forEach(s => {
+      const div = document.createElement('div');
+      div.className = 'step';
+      const sub = s.busMin ? `🚌 ≈${s.busMin} min de recorrido` : (s.dist > 4 ? fmtDist(s.dist) : '');
+      div.innerHTML = `<div class="si">${s.icon}</div>
+        <div><div class="st">${s.txt}</div>${sub ? `<div class="sd">${sub}</div>` : ''}</div>`;
+      stepsEl.appendChild(div);
+    });
+    showPanel('panelRoute');
+
+    const xs = route.pts.map(p=>p.x), ys = route.pts.map(p=>p.y);
+    fitBBox({x1:Math.min(...xs), y1:Math.min(...ys), x2:Math.max(...xs), y2:Math.max(...ys)}, 90);
+  }
+
+  $('swapBtn').addEventListener('click', () => {
+    if (!destId) return;
+    const t = originId; originId = destId; destId = t;
+    $('originName').textContent = placeById(originId).name;
+    placeOriginRing();
+    buildRoute();
+  });
+  $('closeRoute').addEventListener('click', () => { destId = null; route = null; clearRouteDrawing(); showPanel('panelSelect'); fitAll(); });
+  $('editBtn').addEventListener('click', () => showPanel('panelSelect'));
+  $('startBtn').addEventListener('click', startSim);
+  $('stopBtn').addEventListener('click', () => stopSim(false));
+  $('recenter').addEventListener('click', () => { followCam = true; updateRecenter(); });
+  function updateRecenter(){ $('recenter').style.display = (sim && !followCam) ? 'block' : 'none'; }
+
+  /* ---------- simulación de recorrido ---------- */
+  function startSim(){
+    if (!route) return;
+    sim = { s:0, last:performance.now() };   // s en segundos de viaje
+    followCam = true; updateRecenter();
+    showPanel('panelNav');
+    requestAnimationFrame(simLoop);
+  }
+  function stopSim(silent){
+    if (!sim) return;
+    sim = null;
+    updateRecenter();
+    if (routeEls){ routeEls.done.setAttribute('d','M0 0'); const A = route.pts[0]; routeEls.dot.setAttribute('cx',A.x); routeEls.dot.setAttribute('cy',A.y); }
+    if (!silent && route) showPanel('panelRoute');
+  }
+  function simLoop(now){
+    if (!sim) return;
+    const dt = Math.min(0.06, (now - sim.last)/1000);
+    sim.last = now;
+    sim.s = Math.min(route.totalSec, sim.s + dt * SIM_SPEED);
+    const p = pointAt(route, sim.s);
+    routeEls.dot.setAttribute('cx', p.x);
+    routeEls.dot.setAttribute('cy', p.y);
+
+    // tramo ya recorrido
+    const passed = [];
+    for (let i = 0; i < route.pts.length && route.cumSec[i] <= sim.s; i++) passed.push(route.pts[i]);
+    passed.push(p);
+    routeEls.done.setAttribute('d', passed.map((q,i)=>(i?'L':'M')+q.x+' '+q.y).join(' '));
+
+    // paso activo
+    let ai = route.steps.findIndex(st => st.end > sim.s + 0.01);
+    if (ai === -1) ai = route.steps.length - 1;
+    const st = route.steps[ai], nx = route.steps[ai+1];
+    $('navStep').querySelector('.nico').textContent = st.icon;
+    $('navStep').querySelector('.ntxt').textContent = st.txt;
+    $('navNext').textContent = nx ? ('Luego: ' + nx.txt) : '';
+    const remSec = route.totalSec - sim.s;
+    const remM = route.walkM - metersAt(route, sim.s);
+    $('navDist').textContent = fmtDist(Math.max(0, remM)) + ' a pie';
+    $('navTime').textContent = fmtTime(remSec);
+    $('barFill').style.width = (sim.s/route.totalSec*100).toFixed(1) + '%';
+
+    if (followCam){
+      const r = svg.getBoundingClientRect(), ar = r.width/r.height;
+      let w = 460, h = w/ar; if (h < 330){ h = 330; w = h*ar; }
+      targetView = { x:p.x-w/2, y:p.y-h/2, w, h };
+    }
+    if (sim.s >= route.totalSec){
+      const name = route.destName;
+      sim = null; updateRecenter();
+      toast('🏁 ¡Llegaste a ' + name + '!');
+      showPanel('panelRoute');
+      return;
+    }
+    requestAnimationFrame(simLoop);
+  }
+
+  /* ---------- arranque ---------- */
+  function fitAll(){ fitBBox({x1:95, y1:400, x2:1900, y2:985}, 30); }
+  renderList();
+  placeOriginRing();
+  applyView();
+  fitAll();
+  camLoop();
+  window.addEventListener('resize', () => { if (!sim) fitAll(); });
+}
+
+if (typeof document !== 'undefined'){
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+} else if (typeof module !== 'undefined'){
+  module.exports = { shortestPath, buildSteps, assembleRoute, pointAt, metersAt, NODES, PLACES, GRAPH, BUS };
+}
+</script>
+<script>
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0){
+  addEventListener('load', () => navigator.serviceWorker.register('./sw.js'));
+}
+</script>
+</body>
+</html>
